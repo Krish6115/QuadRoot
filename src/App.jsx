@@ -145,7 +145,7 @@ function App() {
   const protectedPct = snap.totalUser ? Math.round((snap.preserved / snap.totalUser) * 100) : 0;
 
   const statusText = {
-    MONITORING: 'ARMED - MONITORING', ATTACK: 'ATTACK IN PROGRESS', ALERTING: 'FIM ALERT - RESPONDING',
+    MONITORING: 'ARMED - MONITORING', ATTACK: 'ATTACK IN PROGRESS', ALERTING: snap.mode === 'passive' ? 'FIM ALERT - LOG ONLY' : 'FIM ALERT - RESPONDING',
     MITIGATED: `THREAT MITIGATED (${protectedPct}% DATA SAVED)`,
     BREACHED: `BREACHED (${snap.locked}/${snap.totalUser} FILES ENCRYPTED)`,
   }[snap.status] || snap.status;

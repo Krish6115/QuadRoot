@@ -351,6 +351,8 @@ def do_reset():
     argus_deploy()
     log("INFO", "PHINEAS", "Wazuh-style FIM active on sandbox (ReadDirectoryChangesW/inotify)",
         "PHINEAS", f"FIM watching {SANDBOX_DIR}", "phineas-color")
+    time.sleep(0.3)        # let events from our own restore drain...
+    S.suspend_until = 0.0  # ...then re-arm before returning, leaving no blind window
 
 
 def do_attack(profile="standard", delay=0.8):

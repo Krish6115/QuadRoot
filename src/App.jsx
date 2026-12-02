@@ -105,10 +105,10 @@ async function api(path, body) {
 }
 
 const EMPTY = {
-  status: 'MONITORING', mode: 'swarm', policy: 'canary+behaviour', pid: 'OFFLINE',
+  status: 'MONITORING', mode: 'active', policy: 'canary+behaviour', pid: 'OFFLINE',
   attackerRunning: false, latencyMs: null, detectSource: null, canaryHit: null,
   alerts: 0, kills: 0, fimEvents: 0, totalUser: 0, locked: 0, preserved: 0,
-  canaries: 0, files: [], logs: [], ipc: [],
+  canaries: 0, readDetection: false, wazuh: { connected: false, alerts: 0 }, files: [], logs: [], ipc: [],
 };
 
 function App() {
@@ -145,7 +145,8 @@ function App() {
   const protectedPct = snap.totalUser ? Math.round((snap.preserved / snap.totalUser) * 100) : 0;
 
   const statusText = {
-    MONITORING: 'ARMED - MONITORING', ATTACK: 'ATTACK IN PROGRESS', ALERTING: snap.mode === 'passive' ? 'FIM ALERT - LOG ONLY' : 'FIM ALERT - RESPONDING',
+    MONITORING: 'ARMED - MONITORING', ATTACK: 'ATTACK IN PROGRESS', ALERTING: snap.mode === 'passive' ? 'FIM ALERT - LOG ONLY'
+      : snap.attackerRunning ? 'FIM ALERT - RESPONDING' : 'FIM ALERT - NO PROCESS TO KILL',
     MITIGATED: `THREAT MITIGATED (${protectedPct}% DATA SAVED)`,
     BREACHED: `BREACHED (${snap.locked}/${snap.totalUser} FILES ENCRYPTED)`,
   }[snap.status] || snap.status;
@@ -168,8 +169,8 @@ function App() {
       alerts: snap.alerts, events: snap.fimEvents,
     },
     hermes: {
-      status: snap.kills ? 'COMPLETED' : snap.mode === 'swarm' ? 'MONITORING' : 'IDLE',
-      task: snap.kills ? 'SIGKILL verified' : snap.mode === 'swarm' ? 'Ready to terminate' : 'Disabled (passive EDR)',
+      status: snap.kills ? 'COMPLETED' : snap.mode === 'active' ? 'MONITORING' : 'IDLE',
+      task: snap.kills ? 'Process kill verified' : snap.mode === 'active' ? 'Ready to terminate' : 'Disabled (passive EDR)',
       kills: snap.kills,
     },
   };
@@ -207,7 +208,7 @@ function App() {
         <div className="logo-section">
           <ShieldIcon />
           <div className="app-title-container">
-            <h1 className="app-title">AEGIS // SWARM</h1>
+            <h1 className="app-title">RANSOMWARE CONTAINMENT</h1>
             <div className="app-subtitle">
               <span className={`status-indicator ${simRunning ? 'alerting' : ''}`}></span>
               Ransomware Canary-File Detection &amp; Response
@@ -276,14 +277,14 @@ function App() {
             <div className="control-group">
               <div className="toggle-container">
                 <button className={`toggle-btn passive ${architecture === 'passive' ? 'active' : ''}`}
-                  onClick={() => setConfig({ mode: 'passive' })} disabled={simRunning}>Passive EDR</button>
-                <button className={`toggle-btn swarm ${architecture === 'swarm' ? 'active' : ''}`}
-                  onClick={() => setConfig({ mode: 'swarm' })} disabled={simRunning}>Swarm Active</button>
+                  onClick={() => setConfig({ mode: 'passive' })} disabled={simRunning}>Passive (alert only)</button>
+                <button className={`toggle-btn accent ${architecture === 'active' ? 'active' : ''}`}
+                  onClick={() => setConfig({ mode: 'active' })} disabled={simRunning}>Active Response</button>
               </div>
             </div>
             <p className="telemetry-subtext" style={{ fontSize: '0.65rem', lineHeight: '1.3' }}>
-              {architecture === 'swarm'
-                ? 'Detect canary tampering and automatically SIGKILL the attacking process.'
+              {architecture === 'active'
+                ? 'Detect canary tampering and automatically kill the attacking process.'
                 : 'Detect and log only - no response. The attack runs to completion.'}
             </p>
           </div>
@@ -291,15 +292,15 @@ function App() {
           <div className="pane-card">
             <h3 className="pane-title"><SearchIcon />DETECTION POLICY</h3>
             <div className="toggle-container">
-              <button className={`toggle-btn ${snap.policy === 'canary' ? 'active swarm' : ''}`}
+              <button className={`toggle-btn ${snap.policy === 'canary' ? 'active accent' : ''}`}
                 onClick={() => setConfig({ policy: 'canary' })} disabled={simRunning}
                 style={{ fontSize: '0.6rem' }}>Canary only</button>
-              <button className={`toggle-btn ${snap.policy === 'canary+behaviour' ? 'active swarm' : ''}`}
+              <button className={`toggle-btn ${snap.policy === 'canary+behaviour' ? 'active accent' : ''}`}
                 onClick={() => setConfig({ policy: 'canary+behaviour' })} disabled={simRunning}
                 style={{ fontSize: '0.6rem' }}>Canary + Behaviour</button>
             </div>
             <p className="telemetry-subtext" style={{ fontSize: '0.65rem', lineHeight: '1.3' }}>
-              Behaviour = 3+ files renamed to .locked within 3 s (catches attackers that avoid canaries).
+              Behaviour = 2+ files written with encrypted-looking content (catches attackers that avoid canaries, any extension).
             </p>
           </div>
 
@@ -337,6 +338,10 @@ function App() {
             <div className="system-hud-list">
               <div className="hud-item"><span className="hud-label">Canaries armed</span>
                 <span className="hud-value glow-green">{snap.canaries}</span></div>
+              <div className="hud-item"><span className="hud-label">Canary read detection</span>
+                <span className="hud-value">{snap.readDetection ? 'ON (fanotify)' : 'OFF (needs Linux)'}</span></div>
+              <div className="hud-item"><span className="hud-label">Wazuh manager</span>
+                <span className="hud-value">{snap.wazuh?.connected ? `CONNECTED - ${snap.wazuh.alerts} canary alerts` : 'not running'}</span></div>
               <div className="hud-item"><span className="hud-label">FIM events seen</span>
                 <span className="hud-value" style={{ color: 'var(--color-phineas)' }}>{snap.fimEvents}</span></div>
               <div className="hud-item"><span className="hud-label">Detected by</span>
@@ -348,11 +353,11 @@ function App() {
 
         </aside>
 
-        {/* Center Panel (Swarm State Cards and Virtual File Explorer) */}
+        {/* Center Panel (State Cards and Virtual File Explorer) */}
         <main className="sim-viewport">
           
-          {/* Swarm Agent Cards Grid */}
-          <div className="swarm-grid">
+          {/* Agent Cards Grid */}
+          <div className="agent-grid">
             
             {/* Agent ARES */}
             <div className={`agent-card ares ${agentStates.ares.status !== 'IDLE' ? 'active' : ''}`}>
@@ -414,7 +419,7 @@ function App() {
                   <div className="agent-avatar"><SearchIcon /></div>
                   <div className="agent-meta">
                     <span className="agent-name">PHINEAS</span>
-                    <span className="agent-role">Wazuh FIM Auditor</span>
+                    <span className="agent-role">FIM Auditor</span>
                   </div>
                 </div>
                 <span className="agent-status-badge">{agentStates.phineas.status}</span>
@@ -449,7 +454,7 @@ function App() {
               <div className="agent-stats-grid">
                 <div className="agent-stat-box">
                   <span className="agent-stat-lbl">Kill Signal</span>
-                  <span className="agent-stat-val" style={{ color: 'var(--color-hermes)' }}>psutil.SIGKILL</span>
+                  <span className="agent-stat-val" style={{ color: 'var(--color-hermes)' }}>process.kill()</span>
                 </div>
                 <div className="agent-stat-box">
                   <span className="agent-stat-lbl">Kill Latency</span>
@@ -497,7 +502,7 @@ function App() {
               <div className="terminal-header">
                 <span className="terminal-title elk">
                   <TermIcon />
-                  ELK STACK BLUE-TEAM LOG INGESTION
+                  DEFENCE DAEMON EVENT LOG
                 </span>
                 <div className="terminal-controls">
                   <span className="terminal-dot close"></span>
@@ -508,7 +513,7 @@ function App() {
               <div className="terminal-body" ref={elkTerminalRef}>
                 {elkLogs.length === 0 && (
                   <div className="log-entry" style={{ color: 'var(--text-muted)' }}>
-                    ELK Stack socket ready. Waiting for daemon events...
+                    Waiting for daemon events...
                   </div>
                 )}
                 {elkLogs.map((log, index) => (
@@ -526,7 +531,7 @@ function App() {
               <div className="terminal-header">
                 <span className="terminal-title ipc">
                   <TermIcon />
-                  SWARM INTER-PROCESS IPC SOCKET FEED
+                  AGENT MESSAGE FEED
                 </span>
                 <div className="terminal-controls">
                   <span className="terminal-dot close"></span>
@@ -537,7 +542,7 @@ function App() {
               <div className="terminal-body" ref={ipcTerminalRef}>
                 {ipcLogs.length === 0 && (
                   <div className="log-entry" style={{ color: 'var(--text-muted)' }}>
-                    Inter-Agent IPC Socket listening on PORT-9092/TCP...
+                    Waiting for agent messages...
                   </div>
                 )}
                 {ipcLogs.map((ipc, index) => (

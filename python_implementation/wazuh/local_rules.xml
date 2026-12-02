@@ -1,0 +1,11 @@
+<!-- Raise any change to a canary (or an encrypted copy of one) to level 15. -->
+<group name="canary,syscheck,">
+  <rule id="100100" level="15">
+    <if_sid>550,553,554</if_sid>
+    <field name="file" type="pcre2">^/monitored/(000_urgent_salary_audit\.xlsx|000_vpn_credentials_backup\.txt|zzz_board_minutes_confidential\.pdf)</field>
+    <description>Canary file tampered: $(file)</description>
+    <mitre>
+      <id>T1486</id>
+    </mitre>
+  </rule>
+</group>

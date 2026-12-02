@@ -1,12 +1,36 @@
-version: '3.8'
-
 services:
-  swarm-defense:
+  defence:
     build: .
-    container_name: aegis-swarm-defense
+    container_name: canary-defence
+    ports:
+      # host loopback only: the dashboard on this machine can reach it, the network cannot
+      - "127.0.0.1:5000:5000"
+    cap_add:
+      # needed by fanotify (canary read detection and kernel PID attribution)
+      - SYS_ADMIN
+    environment:
+      # read only when the "wazuh" profile is running
+      CANARY_WAZUH_ALERTS: /wazuh-logs/alerts/alerts.json
     volumes:
-      # Bind local sandbox for inspectability on host machine
-      - ./sandbox:/app/sandbox
-    tty: true
-    stdin_open: true
+      # named volume: files stay inside Docker, away from the host's file system
+      - canary-sandbox:/app/sandbox
+      - wazuh-logs:/wazuh-logs:ro
     restart: unless-stopped
+
+  # Optional:  docker compose --profile wazuh up -d --build
+  wazuh-manager:
+    image: wazuh/wazuh-manager:4.14.1
+    container_name: canary-wazuh
+    profiles: ["wazuh"]
+    hostname: canary-wazuh
+    mem_limit: 1536m
+    volumes:
+      - canary-sandbox:/monitored:ro
+      - wazuh-logs:/var/ossec/logs
+      - ./wazuh/ossec.conf:/wazuh-config-mount/etc/ossec.conf:ro
+      - ./wazuh/local_rules.xml:/wazuh-config-mount/etc/rules/local_rules.xml:ro
+    restart: unless-stopped
+
+volumes:
+  canary-sandbox:
+  wazuh-logs:

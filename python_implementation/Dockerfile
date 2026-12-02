@@ -1,28 +1,17 @@
-# Use official Python lightweight image
 FROM python:3.11-slim
 
-# Install system dependencies needed for compiling cryptography, psutil
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    gcc \
-    python3-dev \
-    libffi-dev \
-    && rm -rf /var/lib/apt/lists/*
-
-# Set working directory
+ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 WORKDIR /app
 
-# Install python libraries
-RUN pip install --no-cache-dir \
-    cryptography \
-    watchdog \
-    psutil
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
 
-# Copy scripts into the container
-COPY defense.py /app/defense.py
-COPY attacker.py /app/attacker.py
+COPY attacker.py defense.py fanwatch.py ./
+COPY tests ./tests
 
-# Create sandbox folder
-RUN mkdir -p /app/sandbox
+# Listen on all interfaces inside the container; compose publishes to host loopback only
+ENV CANARY_HOST=0.0.0.0
 
-# Default command to run
+HEALTHCHECK --interval=5s --timeout=3s --retries=5 CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/api/state')"]
+
 CMD ["python", "defense.py"]

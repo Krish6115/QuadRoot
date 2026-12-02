@@ -1,165 +1,70 @@
-<p align="center">
-  <img src="https://img.shields.io/badge/MITRE%20ATT%26CK-T1486-red?style=for-the-badge" alt="MITRE ATT&CK T1486"/>
-  <img src="https://img.shields.io/badge/Python-3.11+-blue?style=for-the-badge&logo=python" alt="Python 3.11+"/>
-  <img src="https://img.shields.io/badge/React-Vite-purple?style=for-the-badge&logo=react" alt="React + Vite"/>
-  <img src="https://img.shields.io/badge/Wazuh-FIM-orange?style=for-the-badge" alt="Wazuh FIM"/>
-  <img src="https://img.shields.io/badge/Docker-Supported-2496ED?style=for-the-badge&logo=docker" alt="Docker"/>
-</p>
+# Ransomware Canary Detection and Containment
 
-# AEGIS // Ransomware Behaviour Simulation & Canary File Detection System
+Course project for 23CSE332 Information Security.
 
-> **Problem Statement #24** — FoSC 23CSE313 Hackathon  
-> **Team:** QuadRoot  
-> **Architecture:** On-Premises / Hybrid  
-> **MITRE ATT&CK:** T1486 — Data Encrypted for Impact
+A working ransomware simulator and a defence daemon that detects it using canary (decoy) files and event-driven file integrity monitoring, then kills the encrypting process. The dashboard shows what the daemon actually observes: file states are read from disk, process IDs come from the operating system, and latencies are measured.
 
----
+MITRE ATT&CK: T1486 Data Encrypted for Impact (also T1083, T1005, T1485).
 
-## Overview
+## How it works
 
-Traditional antivirus software relies on **signature-based detection** — it only catches malware it has seen before. This project demonstrates a fundamentally different approach: **behavioural detection using canary file deception and real-time file integrity monitoring**.
+| Part | File | What it does |
+|------|------|--------------|
+| Attacker | `python_implementation/attacker.py` | Encrypts the files in `sandbox/` with AES-128-CBC (random key and IV per run). Profile `standard` walks the files in order, `stealth` skips the canary names. |
+| ARGUS | `defense.py` | Deploys three canary files among the user files and records a SHA-256 baseline of every file. Re-arms the canaries after an incident. |
+| PHINEAS | `defense.py`, `fanwatch.py` | Watches the sandbox through `watchdog` (ReadDirectoryChangesW / inotify). A change to a canary is an alert. Independently, content with high Shannon entropy (6.4 bits/byte or more) in two or more files within 300 s is a behaviour alert. On Linux, `fanotify` permission events also catch a *read* of a canary and give the real PID. |
+| HERMES | `defense.py` | Finds the process, kills it and its children with `psutil`, verifies it exited, and records the detection-to-kill time. |
+| Dashboard | `src/App.jsx` | Polls `/api/state` every 300 ms. Controls: launch attack, reset, response mode (active or passive), attack profile, detection policy. |
+| Wazuh (optional) | `python_implementation/wazuh/` | A real Wazuh manager monitors the same volume and raises rule 100100 (level 15) on canary changes. It reports only; the daemon does the killing. |
 
-The system consists of two tightly integrated layers:
+In **active** mode the daemon kills the attacker. In **passive** mode it only raises alerts, so the attack completes; this is the baseline for comparison.
 
-| Layer | Description | Technology |
-|-------|-------------|------------|
-| **Offensive Simulation** | AES-128 ransomware simulator that enumerates and encrypts files sequentially | Python, `cryptography` |
-| **Active Swarm Defense** | Multi-agent defense system with canary placement, FIM monitoring, and automated process termination | Python `watchdog`, `psutil`, Wazuh Agent |
-| **Visual Dashboard** | Real-time cybersecurity telemetry dashboard with agent HUD, file explorer, and dual terminal streams | React, Vite, Vanilla CSS |
+## Run it
 
----
+Requirements: Python 3.11+, Node.js 18+.
 
-## Key Features
-
-- **Real AES-128 CBC Encryption** — Not mock strings; actual cryptographic block cipher operations via Python `cryptography`
-- **Canary Honeypot Deception** — Dynamically placed decoy files (`000_urgent_salary_audit.xlsx`) that act as tripwires
-- **Event-Driven FIM** — Uses OS kernel APIs (`ReadDirectoryChangesW` on Windows / `inotify` on Linux) via `watchdog` for zero-latency file change detection
-- **Automated Process Kill** — `psutil` scans active process tables and dispatches `SIGKILL` to terminate the ransomware PID in under 5ms
-- **Wazuh Agent Integration** — Enterprise-grade File Integrity Monitoring validates the defense pipeline against industry standards
-- **Docker Isolation** — Full `Dockerfile` and `docker-compose.yml` for safe, containerized execution
-- **Passive vs Active Comparison** — Toggle between log-only passive EDR (100% data loss) and active swarm defense (~89% data preserved)
-- **Configurable Sensitivity** — Adjustable deception trigger policies (High / Medium / Low / Random) producing different outcomes each run
-
----
-
-## Project Structure
-
-```
-cyber/
-├── src/                          # React Frontend (Visual Dashboard)
-│   ├── App.jsx                   # Main simulation engine & multi-agent state machine
-│   ├── index.css                 # Cybersecurity dark-mode design system
-│   └── main.jsx                  # React DOM entry point
-├── python_implementation/        # Python Backend (Active EDR)
-│   ├── attacker.py               # T1486 ransomware simulator (AES-128 CBC)
-│   ├── defense.py                # Wazuh FIM daemon + canary monitor + process killer
-│   ├── Dockerfile                # Containerized sandbox environment
-│   ├── docker-compose.yml        # One-command Docker orchestration
-│   └── sandbox/                  # Isolated virtual filesystem (attack target)
-├── index.html                    # Vite entry with Google Fonts
-├── package.json                  # Node.js dependencies
-├── PROJECT_DOCUMENTATION.md      # Full 14-section technical documentation
-├── SETUP_DOCUMENTATION.md        # Step-by-step installation guide
-└── THREAT_MODEL.md               # Formal threat model write-up
-```
-
----
-
-## Quick Start
-
-### Option A: Run Everything Locally
-
-```bash
-# 1. Clone the repository
-git clone https://github.com/Krish6115/QuadRoot.git
-cd QuadRoot
-
-# 2. Install & start the React dashboard
+```powershell
+# dashboard
 npm install
-npm run dev
-# Dashboard available at http://localhost:5173/
+npm run dev                       # http://localhost:5173
 
-# 3. Setup Python backend (new terminal)
+# backend (second terminal)
 cd python_implementation
-python -m venv venv
-.\venv\Scripts\Activate.ps1          # Windows
-# source venv/bin/activate           # Linux/macOS
-pip install cryptography watchdog psutil rich
-
-# 4. Start the defense daemon
-python defense.py
-
-# 5. Launch the attack (another terminal)
-python attacker.py
+pip install -r requirements.txt
+python defense.py                 # daemon and API on 127.0.0.1:5000
+python attacker.py                # or use LAUNCH ATTACK in the dashboard
 ```
 
-### Option B: Run Backend in Docker
+### Docker
 
-```bash
+```powershell
 cd python_implementation
-docker-compose up --build -d
-docker logs -f aegis-swarm-defense          # Watch defense logs
-docker exec -it aegis-swarm-defense python attacker.py   # Launch attack
+docker compose up -d --build                     # defence daemon only
+docker compose --profile wazuh up -d --build     # with the Wazuh manager (allow a minute to start)
+docker exec canary-defence python attacker.py
 ```
 
----
+The Docker image runs on Linux, so the kernel sensor (fanotify) is active there: a process that merely *reads* a canary is killed and receives no data. The files live in a named volume, not on the host.
 
-## Multi-Agent Architecture
+### Tests
 
-| Agent | Role | Color | Mapped Tool |
-|-------|------|-------|-------------|
-| **ARES** | Red-Team Attacker | 🔴 Rose | Atomic Red Team (T1486) |
-| **ARGUS** | Moving Target Deception | 🟡 Amber | Canary Honeypot Placement |
-| **PHINEAS** | FIM Auditor | 🔵 Cyan | Wazuh EDR / `watchdog` |
-| **HERMES** | Mitigation Engine | 🟢 Emerald | `psutil.kill(SIGKILL)` |
-
----
-
-## Detection Flow
-
-```
-ARES encrypts file[0] ──> ARES encrypts file[1] ──> ARGUS detects IO burst
-                                                            │
-                                                     Injects canary at file[2]
-                                                            │
-                                                     ARES touches canary
-                                                            │
-                                               PHINEAS fires Level 15 FIM Alert
-                                                            │
-                                               HERMES dispatches SIGKILL (< 5ms)
-                                                            │
-                                               Files [3..N] → PRESERVED ✅
+```powershell
+cd python_implementation
+python -m unittest discover -s tests -v          # 27 tests (4 need Linux and are skipped on Windows)
+python tests/wazuh_live_check.py                 # against the running Docker stack with Wazuh
 ```
 
----
+## API
 
-## Team Contributions
+`GET /api/state`, `POST /api/attack`, `POST /api/reset`, `POST /api/config`. The server listens on loopback only, rejects foreign `Origin` and `Host` headers and accepts JSON bodies only, so another web page cannot drive it.
 
-| Member | Responsibility |
-|--------|---------------|
-| **Person 1** | Ransomware simulator + AES encryption pipeline |
-| **Person 2** | Canary file placement strategy + monitoring daemon |
-| **Person 3** | Process kill + alert mechanism + recovery measurement |
-| **Person 4** | Analytics dashboard + logging architecture + documentation |
+## Limitations
 
----
+- Prototype confined to one sandbox directory; not an endpoint product.
+- On Windows the daemon cannot see which process touched a file until after the fact (no fanotify equivalent), so it identifies the attacker by command line.
+- Entropy detection will miss ransomware that encrypts slowly or pads files with low-entropy data.
+- Detection reduces damage; it does not replace offline backups.
 
-## Tech Stack
+`DEPLOYMENT_BRIEF.md` describes how the approach would be deployed in an organisation.
 
-| Category | Tools |
-|----------|-------|
-| **Language** | Python 3.11+, JavaScript (ES6+) |
-| **Cryptography** | `cryptography` (AES-128 CBC), HMAC-SHA256 |
-| **File Monitoring** | `watchdog`, `inotify` / `ReadDirectoryChangesW` |
-| **Process Control** | `psutil` |
-| **EDR Platform** | Wazuh Agent 4.14.5 (File Integrity Monitoring) |
-| **Frontend** | React 19, Vite 8, Vanilla CSS |
-| **Containerisation** | Docker, docker-compose |
-| **Terminal UI** | Rich (Python) |
-
----
-
-## License
-
-This project is developed for academic evaluation under the FoSC 23CSE313 Cybersecurity Hackathon.  
-For educational and research purposes only. **Do not use the ransomware simulator on production systems.**
+The simulator is for education. Do not run it against data you care about.

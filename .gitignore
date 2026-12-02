@@ -36,3 +36,6 @@ ENV/
 
 python_implementation/.attacker_key.bin
 python_implementation/sandbox/
+
+python_implementation/incidents.jsonl
+__pycache__/

@@ -179,10 +179,10 @@ function App() {
   const ipcTerminalRef = useRef(null);
   useEffect(() => {
     if (elkTerminalRef.current) elkTerminalRef.current.scrollTop = elkTerminalRef.current.scrollHeight;
-  }, [elkLogs]);
+  }, [elkLogs.length]);
   useEffect(() => {
     if (ipcTerminalRef.current) ipcTerminalRef.current.scrollTop = ipcTerminalRef.current.scrollHeight;
-  }, [ipcLogs]);
+  }, [ipcLogs.length]);
 
   const getFileIcon = (file) => {
     if (file.status === 'locked') return <LockClosedIcon />;

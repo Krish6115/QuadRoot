@@ -66,7 +66,6 @@ USER_FILES = {
     "api_secrets.env": "DATABASE_URL=postgresql://db_admin:changeme@localhost:5432/prod\n" * 4,
     "contract_draft_v2.docx": "DRAFT CONTRACT v2 - CONFIDENTIAL CLAUSES\n" * 4,
     "patch_notes.txt": "Release 5.0.1: fixed login race condition\n" * 4,
-    "employee_records.csv": "ID,NAME,DEPARTMENT,SALARY\n101,Alice,Engineering,120000\n" * 4,
 }
 # ---- ARGUS canaries: first/early AND last in alphabetical order ------------
 CANARIES = {

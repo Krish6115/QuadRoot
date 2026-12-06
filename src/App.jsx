@@ -115,7 +115,6 @@ function App() {
   const [snap, setSnap] = useState(EMPTY);
   const [online, setOnline] = useState(false);
   const [profile, setProfile] = useState('standard');
-  const [delay, setDelay] = useState(0.8);
   const [busy, setBusy] = useState(false);
 
   // Single source of truth: poll the Python daemon. No client-side simulation.
@@ -152,7 +151,7 @@ function App() {
   }[snap.status] || snap.status;
 
   const run = async (fn) => { setBusy(true); try { await fn(); } finally { setBusy(false); } };
-  const launchAttack = () => run(() => api('/api/attack', { profile, delay }));
+  const launchAttack = () => run(() => api('/api/attack', { profile }));
   const resetSystem = () => run(() => api('/api/reset', {}));
   const setConfig = (cfg) => api('/api/config', cfg);
 
@@ -311,11 +310,6 @@ function App() {
                 onClick={() => setProfile('standard')} disabled={simRunning} style={{ fontSize: '0.6rem' }}>Standard</button>
               <button className={`toggle-btn ${profile === 'stealth' ? 'active passive' : ''}`}
                 onClick={() => setProfile('stealth')} disabled={simRunning} style={{ fontSize: '0.6rem' }}>Stealth (skips canaries)</button>
-            </div>
-            <div className="control-group slider-wrapper">
-              <div className="slider-values"><span>Fast</span><span>{delay}s / file</span><span>Slow</span></div>
-              <input type="range" min="0.2" max="2" step="0.1" value={delay}
-                onChange={(e) => setDelay(Number(e.target.value))} className="custom-range" disabled={simRunning} />
             </div>
           </div>
 
